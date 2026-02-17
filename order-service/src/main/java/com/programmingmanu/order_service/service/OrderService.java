@@ -1,11 +1,13 @@
 package com.programmingmanu.order_service.service;
 
+import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.web.reactive.function.client.WebClient;
 
 import com.programmingmanu.order_service.dto.InventoryResponse;
 import com.programmingmanu.order_service.dto.OrderLineItemsDto;
 import com.programmingmanu.order_service.dto.OrderRequest;
+import com.programmingmanu.order_service.event.OrderPlacedEvent;
 import com.programmingmanu.order_service.model.Order;
 import com.programmingmanu.order_service.model.OrderLineItems;
 import com.programmingmanu.order_service.repository.OrderRepository;
@@ -23,9 +25,10 @@ import java.util.*;
 @Transactional
 @Slf4j
 public class OrderService {
-  private final OrderRepository orderRepository;
+   private final OrderRepository orderRepository;
     private final WebClient.Builder webClientBuilder;
     private final Tracer tracer;
+    private final KafkaTemplate<String, OrderPlacedEvent> kafkaTemplate;
 
     public String placeOrder(OrderRequest orderRequest) {
         Order order = new Order();
@@ -62,6 +65,7 @@ public class OrderService {
 
             if(allProductsInStock){
                 orderRepository.save(order);
+                kafkaTemplate.send("notificationTopic", new OrderPlacedEvent(order.getOrderNumber()));
                 return "Order Placed Successfully";
             } else {
                 throw new IllegalArgumentException("Product is not in stock, please try again later");
